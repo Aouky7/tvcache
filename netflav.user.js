@@ -200,16 +200,34 @@ if (typeof unsafeWindow.gmSpiderRunning === "undefined") {
                     })
                     let vodPlayData = [];
                     video?.srcs.forEach(function (src, index) {
-                        vodPlayData.push({
-                            from: `播放源${index + 1}`,
-                            media: [{
-                                name: video?.category ?? video.code,
-                                type: "webview",
-                                ext: {
-                                    url: "https://netflav.com/video?id=" + video.videoId + "#" + (index + 1)
-                                }
-                            }]
-                        })
+                        // src 可能是字符串，也可能是 {url|src} 对象；有直链就走 direct
+                        let direct = '';
+                        if (typeof src === 'string') {
+                            direct = src;
+                        } else if (src && typeof src === 'object') {
+                            direct = src.url || src.src || src.file || '';
+                        }
+                        if (direct && /\.m3u8|\/v\.mp4/.test(direct)) {
+                            vodPlayData.push({
+                                from: `播放源${index + 1}`,
+                                media: [{
+                                    name: video?.category ?? video.code,
+                                    type: "direct",
+                                    ext: {url: direct}
+                                }]
+                            })
+                        } else {
+                            vodPlayData.push({
+                                from: `播放源${index + 1}`,
+                                media: [{
+                                    name: video?.category ?? video.code,
+                                    type: "webview",
+                                    ext: {
+                                        url: "https://netflav.com/video?id=" + video.videoId + "#" + (index + 1)
+                                    }
+                                }]
+                            })
+                        }
                     })
                     return {
                         vod_id: video.videoId,
