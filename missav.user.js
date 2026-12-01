@@ -214,6 +214,16 @@ console.log(JSON.stringify(GM_info));
             },
             detailContent: function (ids) {
                 let detail = {};
+                // 播放地址兜底：优先页面全局 hls.url，取不到再从 DOM 里找 m3u8
+                function pickPlayUrl() {
+                    let u = (typeof hls !== 'undefined' && hls && hls.url) ? hls.url : '';
+                    if (!u) {
+                        const html = document.documentElement.innerHTML;
+                        const m = html.match(/https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/);
+                        if (m) u = m[0].replace(/\\\//g, '/');
+                    }
+                    return u || '';
+                }
                 $(".space-y-2:not(.list-disc) .text-secondary").each(function () {
                     const key = $(this).find("span:first").text().replace(":", "");
                     if ($(this).find("a").length === 0) {
@@ -238,7 +248,7 @@ console.log(JSON.stringify(GM_info));
                     vod_actor: formatDetail(detail, "女优"),
                     vod_content: $('a.items-center:contains("显示更多")').length > 0 ? $("head meta[name=description]").attr("content") : $("head meta[property='og:title']").attr("content"),
                     vod_play_from: "MissAV",
-                    vod_play_url: "多视轨$" + hls.url,
+                    vod_play_url: "多视轨$" + pickPlayUrl(),
                 };
                 console.log({list: [vod]})
                 return {list: [vod]};
