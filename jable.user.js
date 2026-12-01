@@ -181,6 +181,16 @@
             },
             detailContent: function (ids) {
                 let vodActor = [], categories = [], tags = [];
+                // 播放地址兜底：优先页面全局 hlsUrl，取不到再从 DOM 里找 m3u8
+                function pickPlayUrl() {
+                    let u = unsafeWindow.hlsUrl;
+                    if (!u) {
+                        const html = document.documentElement.innerHTML;
+                        const m = html.match(/https?:\/\/[^"'\s\\]+\.m3u8[^"'\s\\]*/);
+                        if (m) u = m[0].replace(/\\\//g, '/');
+                    }
+                    return u || '';
+                }
                 jQuery(".video-info .info-header .models .model").each(function () {
                     const url = new URL(jQuery(this).attr("href")).pathname.split('/');
                     const id = url[1] + "/" + url[2];
@@ -212,7 +222,7 @@
                             media: [{
                                 name: "正片",
                                 type: "direct",
-                                ext: {url: unsafeWindow.hlsUrl}
+                                ext: {url: pickPlayUrl()}
                             }]
                         }],
                     }]
