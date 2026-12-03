@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MissAV
 // @namespace    gmspider
-// @version      2024.12.03
+// @version      2026.12.03.1
 // @description  MissAV GMSpider
 // @author       Luomo
 // @match        https://missav.*/*
@@ -24,6 +24,7 @@ console.log(JSON.stringify(GM_info));
     // ===== 账号：免 Cookie 导出，脚本内用账号密码登录 =====
     // 配置示例：https://missav.ws/cn/saved#lg=邮箱|密码
     const LOGIN_FLAG = "missav_login_ok";
+    const SCRIPT_VER = "v2026.12.03.1";
 
     function readCred() {
         const h = location.hash || "";
@@ -355,6 +356,12 @@ console.log(JSON.stringify(GM_info));
                 };
                 if (tid === "account") {
                     const logged = await ensureLogin();
+                    result.list.push({
+                        vod_id: "saved", vod_tag: "folder",
+                        vod_name: "脚本版本",
+                        vod_remarks: SCRIPT_VER + (typeof GM !== "undefined" && GM.cookie ? " · cookie接口可用" : " · 无cookie接口"),
+                        vod_pic: ""
+                    });
                     // 把登录过程的每一步作为条目展示，便于定位失败原因
                     if (!logged && LOGIN_DIAG.length) {
                         LOGIN_DIAG.forEach(function (line) {
