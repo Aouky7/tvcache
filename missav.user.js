@@ -42,43 +42,67 @@ console.log(JSON.stringify(GM_info));
 
     function looksLoggedIn(html) {
         if (!html) return false;
-        return /class="thumbnail/i.test(html) || /\/logout|登出|我的收藏/.test(html.slice(0, 20000));
+        const head = html.slice(0, 60000);
+        // 明确的登出入口 = 已登录
+        if (/sign_out|sign-out|logout|登出|退出登入|我的片單|我的片单/i.test(head)) return true;
+        // 明确的登录入口 = 未登录
+        if (/users\/sign_in|\/login|登入|登录|登錄/i.test(head) && !/sign_out/i.test(head)) return false;
+        // 兜底：有收藏卡片视为已登录
+        return /class="thumbnail/i.test(head);
     }
 
+    let LOGIN_DIAG = [];
+    function diag(k, v) { LOGIN_DIAG.push(k + ": " + v); console.log("[missav]", k, v); }
+
     async function doLogin(cred) {
-        console.log("[missav] 尝试登录:", cred.email);
+        LOGIN_DIAG = [];
+        diag("账号", cred.email);
         const paths = ["/cn/login", "/login", "/users/sign_in"];
         for (const path of paths) {
             try {
-                const pageHtml = await fetchHtml(path);
+                const res = await fetch(path, {credentials: "include"});
+                const pageHtml = await res.text();
+                diag("GET " + path, res.status + " / " + pageHtml.length + "B");
+                if (res.status !== 200) continue;
+
                 let token = "";
-                const t1 = pageHtml.match(/name="authenticity_token"[^>]*value="([^"]+)"/);
-                const t2 = pageHtml.match(/value="([^"]+)"[^>]*name="authenticity_token"/);
-                if (t1) token = t1[1]; else if (t2) token = t2[1];
+                let m1 = pageHtml.match(/name="authenticity_token"[^>]*value="([^"]+)"/);
+                let m2 = pageHtml.match(/value="([^"]+)"[^>]*name="authenticity_token"/);
+                let m3 = pageHtml.match(/name="csrf-token"\s+content="([^"]+)"/);
+                if (m1) token = m1[1]; else if (m2) token = m2[1]; else if (m3) token = m3[1];
+                diag("token", token ? ("有 " + token.length + " 字符") : "没找到");
+                diag("表单字段", /user\[email\]/.test(pageHtml) ? "user[email]" : "未发现");
+                if (/captcha|turnstile|recaptcha/i.test(pageHtml)) diag("验证码", "页面含验证码组件");
+
                 const body = new URLSearchParams();
                 if (token) body.set("authenticity_token", token);
                 body.set("user[email]", cred.email);
                 body.set("user[password]", cred.password);
                 body.set("commit", "登入");
                 body.set("utf8", "\u2713");
+
                 const r = await fetch(path, {
                     method: "POST",
                     credentials: "include",
                     headers: {"Content-Type": "application/x-www-form-urlencoded"},
                     body: body.toString()
                 });
-                console.log("[missav] POST", path, "->", r.status, r.url);
+                const postHtml = await r.text();
+                diag("POST " + path, r.status + (r.redirected ? " 跳转" : ""));
+                if (/invalid|incorrect|錯誤|错误|不正確/i.test(postHtml.slice(0, 8000))) {
+                    diag("结果", "账号或密码被判错");
+                }
                 const check = await fetchHtml("/cn/saved");
                 if (looksLoggedIn(check)) {
-                    console.log("[missav] 登录成功");
+                    diag("结果", "登录成功");
                     try { sessionStorage.setItem(LOGIN_FLAG, "1"); } catch (e) {}
                     return true;
                 }
+                diag("结果", "登录后仍未识别为已登录");
             } catch (e) {
-                console.warn("[missav] 登录尝试失败", path, e);
+                diag("异常 " + path, String(e).slice(0, 80));
             }
         }
-        console.warn("[missav] 登录未成功（可能需要验证码或站点拦截）");
         return false;
     }
 
@@ -331,6 +355,17 @@ console.log(JSON.stringify(GM_info));
                 };
                 if (tid === "account") {
                     const logged = await ensureLogin();
+                    // 把登录过程的每一步作为条目展示，便于定位失败原因
+                    if (!logged && LOGIN_DIAG.length) {
+                        LOGIN_DIAG.forEach(function (line) {
+                            result.list.push({
+                                vod_id: "saved", vod_tag: "folder",
+                                vod_name: "诊断",
+                                vod_remarks: line,
+                                vod_pic: ""
+                            });
+                        });
+                    }
                     let html = "";
                     try { html = await fetchHtml("https://missav.ws/cn/saved"); } catch (e) {}
                     const doc = new DOMParser().parseFromString(html, "text/html");
